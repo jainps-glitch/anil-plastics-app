@@ -481,7 +481,7 @@
     <button class="nav-tab active" data-tab="order"><span class="ic">📝</span>Book</button>
     <button class="nav-tab" data-tab="catalog"><span class="ic">📖</span>Catalogue</button>
     <button class="nav-tab" data-tab="saved"><span class="ic">📋</span>Orders<span class="tab-badge" id="savedOrdersCount">0</span></button>
-    <button class="nav-tab" data-tab="balances" id="navTabBalances"><span class="ic">💰</span>Balances</button>
+    <button class="nav-tab" data-tab="balances" id="navTabBalances" style="display:none"><span class="ic">💰</span>Balances</button>
     <button class="nav-tab" data-tab="audit"><span class="ic">🔍</span>Stock</button>
     <button class="nav-tab" data-tab="settings"><span class="ic">⚙️</span>Setup</button>
   </nav>
@@ -502,6 +502,7 @@
       </div>
       <div style="display:flex;gap:6px">
         <button class="btn-sm" style="background:var(--accent);color:#103b25;min-height:36px;padding:6px 11px" id="btnOwnerRefresh">🔄 Sync</button>
+        <button class="btn-sm" style="background:#f59e0b;color:#111;font-weight:800;min-height:36px;padding:6px 10px" id="btnOwnerBalJump">💰 Dues</button>
         <button class="btn-sm" style="background:rgba(255,255,255,.18);color:#fff;min-height:36px;padding:6px 10px" id="btnOwnerSetupJump">⚙️</button>
       </div>
     </div>
@@ -956,7 +957,7 @@
   <div class="app-footer">Anil Plastics Workflow System · Ver 13.0 PWA</div>
 </section>
 
-<!-- ==================== CREDIT BALANCES MODULE (ADDITIVE) ==================== -->
+<!-- ==================== CREDIT BALANCES MODULE (USER-MASTER CONTROLLED) ==================== -->
 <section id="tabBalances" class="tab-content" style="padding:12px 12px 84px;">
   <style>
     @media (max-width: 430px) { #salesNavTabs .nav-tab { font-size: 11px; padding: 8px 1px; } }
@@ -974,8 +975,8 @@
   <div class="bal-card" style="background:linear-gradient(135deg,#0f4c2e,#166534);color:#fff;border:none;">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
       <div>
-        <div style="font-size:16px;font-weight:800;">💰 Party &amp; Town Balances</div>
-        <div id="balLastUpdated" style="font-size:11.5px;color:#bbf7d0;margin-top:2px;">Tap Refresh to load latest balances</div>
+        <div style="font-size:16px;font-weight:800;">💰 Party &amp; Town Balances <span id="balScopeBadge" style="font-size:10.5px;background:rgba(255,255,255,.2);padding:2px 7px;border-radius:999px;margin-left:4px;"></span></div>
+        <div id="balLastUpdated" style="font-size:11.5px;color:#bbf7d0;margin-top:2px;">Tap Sync to load latest balances</div>
       </div>
       <button type="button" id="btnBalRefresh" style="background:#fff;color:#0f4c2e;border:none;border-radius:8px;padding:7px 12px;font-weight:800;font-size:12.5px;cursor:pointer;">↻ Sync</button>
     </div>
@@ -1918,6 +1919,7 @@ window.AnilApi = (function () {
       $('settingsUserSummary').textContent = 'Not signed in';
       $('loginServerUrl').value = cfg.url || '';
       if ($('loginServerDetails')) $('loginServerDetails').open = !cfg.url;
+      if (window.APBalancesModule) window.APBalancesModule.clearSession();
       $('loginScreen').classList.add('open');
       return;
     }
@@ -1951,6 +1953,7 @@ window.AnilApi = (function () {
     if ($('roleBtnAudit')) $('roleBtnAudit').style.display = hasAudit ? 'flex' : 'none';
     $('roleSwitcher').classList.toggle('show', isOwner || hasAudit || (isSales && isEmp));
 
+    if (window.APBalancesModule) window.APBalancesModule.syncUserPermission(u);
     if (isOwner) switchRoleView('owner');
     else if (isSales) switchRoleView('book');
     else switchRoleView('tasks');
@@ -1984,6 +1987,7 @@ window.AnilApi = (function () {
   function activateTab(tabName) {
     document.querySelectorAll('.nav-tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === tabName));
     document.querySelectorAll('.tab-content').forEach((s) => s.classList.remove('active'));
+    if (tabName === 'balances' && window.APBalancesModule && !window.APBalancesModule.isAllowed()) { tabName = 'order'; }
     const map = { owner: 'tabOwner', order: 'tabOrder', catalog: 'tabCatalog', saved: 'tabSaved', balances: 'tabBalances', audit: 'tabAudit', settings: 'tabSettings', tasks: 'tabTasks', invAudit: 'tabInvAudit' };
     if (map[tabName]) $(map[tabName]).classList.add('active');
     $('cartBar').style.display = (tabName === 'order') ? 'flex' : 'none';
@@ -3178,6 +3182,7 @@ window.AnilApi = (function () {
 
     $('btnOwnerRefresh').onclick = () => loadOwnerMobileDashboard(false);
     $('btnOwnerSetupJump').onclick = () => switchRoleView('book');
+    if ($('btnOwnerBalJump')) $('btnOwnerBalJump').onclick = () => { switchRoleView('book'); activateTab('balances'); };
     $('ownerStageStrip').onclick = (e) => {
       const card = e.target.closest('[data-ostage]');
       if (!card) return;
@@ -4560,7 +4565,7 @@ window.AnilApi = (function () {
         if (inf && inf.ok && inf.user) {
           const curCfg = AnilApi.getConfig();
           const merged = Object.assign({}, curCfg.user, inf.user);
-          if (!curCfg.user || curCfg.user.name !== merged.name || JSON.stringify(curCfg.user.roles) !== JSON.stringify(merged.roles)) {
+          if (!curCfg.user || curCfg.user.name !== merged.name || JSON.stringify(curCfg.user.roles) !== JSON.stringify(merged.roles) || curCfg.user.balanceAccess !== merged.balanceAccess) {
             AnilApi.setSession(merged);
             applyUserRoleUI();
           }
@@ -4600,13 +4605,15 @@ window.AnilApi = (function () {
 </script>
 
 <script>
-/* ==================== CREDIT BALANCES MODULE (ISOLATED ADDITIVE PLUGIN) ==================== */
+/* ==================== CREDIT BALANCES MODULE (USER-MASTER CONTROLLED & CACHE-ISOLATED) ==================== */
 window.APBalancesModule = (function () {
-  const CACHE_KEY = 'ap_credit_feed_v1';
+  const CACHE_KEY = 'ap_credit_feed_v2';
   let RECORDS = [];
   let LAST_UPDATED = '';
   let FLAG_FILTER = 'ALL';
-  let LOADED_ONCE = false;
+  let LOADED_FOR_UID = '';
+  let CURRENT_ACCESS = 'none';
+  let CURRENT_UID = '';
 
   function fmtInr(v) {
     const n = Math.round(Number(v) || 0);
@@ -4621,31 +4628,108 @@ window.APBalancesModule = (function () {
     return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
   }
 
-  function loadCache() {
+  function resolveUserAccess(u) {
+    if (!u) return 'none';
+    const roles = u.roles || [];
+    if (u.isOwner === true || roles.includes('owner')) return 'all';
+    const raw = String(u.balanceAccess || '').toLowerCase().trim();
+    if (raw === 'all' || raw === 'own' || raw === 'none') return raw;
+    if (roles.includes('admin')) return 'all';
+    return 'none';
+  }
+
+  function clearSession() {
+    RECORDS = [];
+    LAST_UPDATED = '';
+    LOADED_FOR_UID = '';
+    CURRENT_ACCESS = 'none';
+    CURRENT_UID = '';
+    try { localStorage.removeItem(CACHE_KEY); localStorage.removeItem('ap_credit_feed_v1'); } catch (e) {}
+    const tabBtn = document.getElementById('navTabBalances');
+    if (tabBtn) tabBtn.style.display = 'none';
+    const badge = document.getElementById('orderPartyCreditBadge');
+    if (badge) badge.style.display = 'none';
+  }
+
+  function loadCacheForUser(uid, access) {
+    RECORDS = [];
+    LAST_UPDATED = '';
     try {
       const raw = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
-      if (raw && Array.isArray(raw.records)) {
+      if (raw && raw.userId === uid && raw.access === access && Array.isArray(raw.records)) {
         RECORDS = raw.records;
         LAST_UPDATED = raw.lastUpdated || '';
+      } else {
+        localStorage.removeItem(CACHE_KEY);
       }
     } catch (e) {}
   }
 
   function saveCache() {
     try {
-      localStorage.setItem(CACHE_KEY, JSON.stringify({ lastUpdated: LAST_UPDATED, records: RECORDS, savedAt: Date.now() }));
+      localStorage.setItem(CACHE_KEY, JSON.stringify({
+        userId: CURRENT_UID,
+        access: CURRENT_ACCESS,
+        lastUpdated: LAST_UPDATED,
+        records: RECORDS,
+        savedAt: Date.now()
+      }));
     } catch (e) {}
   }
 
+  function syncUserPermission(u) {
+    const access = resolveUserAccess(u);
+    const uid = (u && u.userId) ? String(u.userId) : '';
+    const changed = (uid !== CURRENT_UID || access !== CURRENT_ACCESS);
+    CURRENT_UID = uid;
+    CURRENT_ACCESS = access;
+
+    const tabBtn = document.getElementById('navTabBalances');
+    if (tabBtn) tabBtn.style.display = (access !== 'none') ? '' : 'none';
+
+    const scopePill = document.getElementById('balScopeBadge');
+    if (scopePill) {
+      scopePill.textContent = access === 'own' ? 'My Assigned Towns' : (access === 'all' ? 'All Parties' : '');
+    }
+
+    if (access === 'none') {
+      clearSession();
+      const balSec = document.getElementById('tabBalances');
+      if (balSec && balSec.classList.contains('active')) {
+        balSec.classList.remove('active');
+        const ordSec = document.getElementById('tabOrder');
+        if (ordSec) ordSec.classList.add('active');
+      }
+      return;
+    }
+
+    if (changed) {
+      LOADED_FOR_UID = '';
+      loadCacheForUser(uid, access);
+      populateTowns();
+      renderList();
+      updateOrderPartyBadge();
+      if (navigator.onLine && window.AnilApi && AnilApi.getConfig().token) {
+        setTimeout(() => syncFromServer(true), 1200);
+      }
+    }
+  }
+
   async function syncFromServer(silent) {
+    if (CURRENT_ACCESS === 'none') return;
     const btn = document.getElementById('btnBalRefresh');
     if (btn && !silent) { btn.disabled = true; btn.textContent = '⏳…'; }
     try {
       if (!window.AnilApi || !AnilApi.getConfig().token) return;
       const res = await AnilApi.creditBalances({});
+      if (res && res.accessDenied) {
+        clearSession();
+        return;
+      }
       if (res && res.ok && Array.isArray(res.records)) {
         RECORDS = res.records;
         LAST_UPDATED = res.lastUpdated || '';
+        LOADED_FOR_UID = CURRENT_UID;
         saveCache();
         populateTowns();
         renderList();
@@ -4680,7 +4764,9 @@ window.APBalancesModule = (function () {
     if (meta) {
       meta.textContent = RECORDS.length
         ? `As on ${LAST_UPDATED || 'Latest Sync'} • ${RECORDS.length} parties cached offline`
-        : 'No balances synced yet — ask Office Admin to sync Credit_Feed.';
+        : (CURRENT_ACCESS === 'own'
+            ? 'No towns/parties assigned to your name yet. Ask Owner to map your towns in Credit Recovery.'
+            : 'No balances synced yet — ask Owner to sync Credit_Feed.');
     }
     const q = ((document.getElementById('balSearchInput') || {}).value || '').trim().toLowerCase();
     const town = ((document.getElementById('balTownSelect') || {}).value || 'ALL');
@@ -4699,7 +4785,6 @@ window.APBalancesModule = (function () {
       return true;
     }).sort((a, b) => b.totalBalance - a.totalBalance);
 
-    // Show town/search summary ONLY when a specific town or search query is active (preserves firm-total privacy)
     if (summaryEl) {
       if (town !== 'ALL' || words.length) {
         const sumTot = filtered.reduce((s, r) => s + r.totalBalance, 0);
@@ -4763,6 +4848,7 @@ window.APBalancesModule = (function () {
     const inp = document.getElementById('orderPartyName');
     const badge = document.getElementById('orderPartyCreditBadge');
     if (!inp || !badge) return;
+    if (CURRENT_ACCESS === 'none') { badge.style.display = 'none'; return; }
     const match = findBestPartyMatch(inp.value);
     if (!match) { badge.style.display = 'none'; return; }
     const isHold = match.creditFlag === 'HOLD';
@@ -4781,10 +4867,6 @@ window.APBalancesModule = (function () {
   }
 
   function wire() {
-    loadCache();
-    populateTowns();
-    renderList();
-
     const srch = document.getElementById('balSearchInput');
     if (srch) srch.addEventListener('input', renderList);
     const tSel = document.getElementById('balTownSelect');
@@ -4806,17 +4888,23 @@ window.APBalancesModule = (function () {
       partyInp.addEventListener('input', updateOrderPartyBadge);
       partyInp.addEventListener('change', updateOrderPartyBadge);
     }
-    // Silent background prefetch after login/boot
-    setTimeout(() => { if (navigator.onLine && window.AnilApi && AnilApi.getConfig().token) syncFromServer(true); }, 2500);
+    if (window.AnilApi) {
+      const cfg = AnilApi.getConfig();
+      if (cfg && cfg.token && cfg.user) syncUserPermission(cfg.user);
+    }
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire);
   else wire();
 
   return {
+    isAllowed: () => CURRENT_ACCESS !== 'none',
+    syncUserPermission,
+    clearSession,
     open: function () {
+      if (CURRENT_ACCESS === 'none') return;
       renderList();
-      if (!LOADED_ONCE || !RECORDS.length) { LOADED_ONCE = true; syncFromServer(false); }
+      if (LOADED_FOR_UID !== CURRENT_UID || !RECORDS.length) syncFromServer(false);
     },
     refresh: () => syncFromServer(false)
   };
