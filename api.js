@@ -132,6 +132,9 @@ window.AnilApi = (function () {
     auditVerifyCount: (payload) => post('auditVerifyCount', payload),
     auditSaveConversion: (payload) => post('auditSaveConversion', payload),
     auditResolveException: (exceptionId, resolutionNote) => post('auditResolveException', { exceptionId, resolutionNote }),
-    systemDiagnostics: () => post('systemDiagnostics', {})
+    systemDiagnostics: () => post('systemDiagnostics', {}),
+    // Credit Balances Module (Additive)
+    creditBalances: (params) => post('creditBalances', params || {}),
+    creditQuery: (query) => post('creditQuery', { query: query || '' })
   };
 })();

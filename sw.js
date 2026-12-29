@@ -1,4 +1,4 @@
-const CACHE_NAME = 'anil-plastics-pwa-v13.0';
+const CACHE_NAME = 'anil-plastics-pwa-v13.0-bal';
 const CORE_ASSETS = [
   './',
   './index.html',

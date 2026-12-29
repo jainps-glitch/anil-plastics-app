@@ -481,6 +481,7 @@
     <button class="nav-tab active" data-tab="order"><span class="ic">📝</span>Book</button>
     <button class="nav-tab" data-tab="catalog"><span class="ic">📖</span>Catalogue</button>
     <button class="nav-tab" data-tab="saved"><span class="ic">📋</span>Orders<span class="tab-badge" id="savedOrdersCount">0</span></button>
+    <button class="nav-tab" data-tab="balances" id="navTabBalances"><span class="ic">💰</span>Balances</button>
     <button class="nav-tab" data-tab="audit"><span class="ic">🔍</span>Stock</button>
     <button class="nav-tab" data-tab="settings"><span class="ic">⚙️</span>Setup</button>
   </nav>
@@ -609,6 +610,7 @@
           <label for="orderPartyName">Party / Customer Name *</label>
           <input type="text" id="orderPartyName" class="form-control" placeholder="e.g. Balaji Traders" list="partyList" autocomplete="off">
           <datalist id="partyList"></datalist>
+          <div id="orderPartyCreditBadge" style="display:none;margin-top:6px;padding:7px 10px;border-radius:8px;font-size:12px;line-height:1.35;"></div>
         </div>
         <div class="form-group" style="flex:1">
           <label for="orderRoute">Route / Area</label>
@@ -953,6 +955,51 @@
   </div>
   <div class="app-footer">Anil Plastics Workflow System · Ver 13.0 PWA</div>
 </section>
+
+<!-- ==================== CREDIT BALANCES MODULE (ADDITIVE) ==================== -->
+<section id="tabBalances" class="tab-content" style="padding:12px 12px 84px;">
+  <style>
+    @media (max-width: 430px) { #salesNavTabs .nav-tab { font-size: 11px; padding: 8px 1px; } }
+    .bal-card { background:#fff; border:1px solid #d9e4dd; border-radius:12px; padding:12px; margin-bottom:10px; box-shadow:0 1px 3px rgba(0,0,0,0.05); }
+    .bal-pill { display:inline-block; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:800; }
+    .bal-hold { background:#fee2e2; color:#b91c1c; border:1px solid #fecaca; }
+    .bal-warn { background:#fef3c7; color:#b45309; border:1px solid #fde68a; }
+    .bal-ok   { background:#dcfce7; color:#15803d; border:1px solid #bbf7d0; }
+    .bal-fpill { padding:6px 10px; border-radius:999px; border:1px solid #cbd5e1; background:#fff; font-size:12px; font-weight:700; color:#334155; cursor:pointer; }
+    .bal-fpill.active { background:#115e38; color:#fff; border-color:#115e38; }
+    .bal-bills { display:none; margin-top:8px; padding-top:8px; border-top:1px dashed #cbd5e1; font-size:12px; color:#334155; }
+    .bal-card.expanded .bal-bills { display:block; }
+  </style>
+
+  <div class="bal-card" style="background:linear-gradient(135deg,#0f4c2e,#166534);color:#fff;border:none;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+      <div>
+        <div style="font-size:16px;font-weight:800;">💰 Party &amp; Town Balances</div>
+        <div id="balLastUpdated" style="font-size:11.5px;color:#bbf7d0;margin-top:2px;">Tap Refresh to load latest balances</div>
+      </div>
+      <button type="button" id="btnBalRefresh" style="background:#fff;color:#0f4c2e;border:none;border-radius:8px;padding:7px 12px;font-weight:800;font-size:12.5px;cursor:pointer;">↻ Sync</button>
+    </div>
+  </div>
+
+  <div class="bal-card" style="padding:10px;">
+    <input type="search" id="balSearchInput" class="form-control" placeholder="Search party or town (e.g. Wadsa, Yash Greeting)…" autocomplete="off" style="margin-bottom:8px;">
+    <div style="display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+      <select id="balTownSelect" class="form-control" style="flex:1;min-width:140px;">
+        <option value="ALL">All Towns</option>
+      </select>
+      <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;" id="balFlagPills">
+        <button type="button" class="bal-fpill active" data-flag="ALL">All</button>
+        <button type="button" class="bal-fpill" data-flag="HOLD">🔴 Hold</button>
+        <button type="button" class="bal-fpill" data-flag="WARN">🟠 Warn</button>
+        <button type="button" class="bal-fpill" data-flag="OK">🟢 OK</button>
+      </div>
+    </div>
+    <div id="balContextSummary" style="font-size:12px;font-weight:700;color:#0f4c2e;background:#f0fdf4;padding:7px 10px;border-radius:8px;display:none;"></div>
+  </div>
+
+  <div id="balListContainer"></div>
+</section>
+
 
 <input type="file" id="fileInput" class="hidden-input" accept=".xlsx,.xls,.csv">
 <input type="file" id="pdfFileInput" class="hidden-input" accept="application/pdf">
@@ -1937,7 +1984,7 @@ window.AnilApi = (function () {
   function activateTab(tabName) {
     document.querySelectorAll('.nav-tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === tabName));
     document.querySelectorAll('.tab-content').forEach((s) => s.classList.remove('active'));
-    const map = { owner: 'tabOwner', order: 'tabOrder', catalog: 'tabCatalog', saved: 'tabSaved', audit: 'tabAudit', settings: 'tabSettings', tasks: 'tabTasks', invAudit: 'tabInvAudit' };
+    const map = { owner: 'tabOwner', order: 'tabOrder', catalog: 'tabCatalog', saved: 'tabSaved', balances: 'tabBalances', audit: 'tabAudit', settings: 'tabSettings', tasks: 'tabTasks', invAudit: 'tabInvAudit' };
     if (map[tabName]) $(map[tabName]).classList.add('active');
     $('cartBar').style.display = (tabName === 'order') ? 'flex' : 'none';
     if (tabName === 'owner') loadOwnerMobileDashboard(false);
@@ -1946,6 +1993,7 @@ window.AnilApi = (function () {
     if (tabName === 'audit') renderAuditList();
     if (tabName === 'catalog') renderCatalogues();
     if (tabName === 'tasks') renderTasksList();
+    if (tabName === 'balances' && window.APBalancesModule) window.APBalancesModule.open();
   }
 
   async function downloadStockFeed(silent) {
@@ -4550,5 +4598,230 @@ window.AnilApi = (function () {
   }, 45000);
 })();
 </script>
+
+<script>
+/* ==================== CREDIT BALANCES MODULE (ISOLATED ADDITIVE PLUGIN) ==================== */
+window.APBalancesModule = (function () {
+  const CACHE_KEY = 'ap_credit_feed_v1';
+  let RECORDS = [];
+  let LAST_UPDATED = '';
+  let FLAG_FILTER = 'ALL';
+  let LOADED_ONCE = false;
+
+  function fmtInr(v) {
+    const n = Math.round(Number(v) || 0);
+    const neg = n < 0;
+    const s = String(Math.abs(n));
+    let last3 = s.slice(-3);
+    const other = s.slice(0, -3);
+    if (other !== '') last3 = ',' + last3;
+    return (neg ? '-₹' : '₹') + other.replace(/\B(?=(\d{2})+(?!\d))/g, ',') + last3;
+  }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  function loadCache() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
+      if (raw && Array.isArray(raw.records)) {
+        RECORDS = raw.records;
+        LAST_UPDATED = raw.lastUpdated || '';
+      }
+    } catch (e) {}
+  }
+
+  function saveCache() {
+    try {
+      localStorage.setItem(CACHE_KEY, JSON.stringify({ lastUpdated: LAST_UPDATED, records: RECORDS, savedAt: Date.now() }));
+    } catch (e) {}
+  }
+
+  async function syncFromServer(silent) {
+    const btn = document.getElementById('btnBalRefresh');
+    if (btn && !silent) { btn.disabled = true; btn.textContent = '⏳…'; }
+    try {
+      if (!window.AnilApi || !AnilApi.getConfig().token) return;
+      const res = await AnilApi.creditBalances({});
+      if (res && res.ok && Array.isArray(res.records)) {
+        RECORDS = res.records;
+        LAST_UPDATED = res.lastUpdated || '';
+        saveCache();
+        populateTowns();
+        renderList();
+        updateOrderPartyBadge();
+      } else if (!silent && res && res.message) {
+        const meta = document.getElementById('balLastUpdated');
+        if (meta) meta.textContent = '⚠️ ' + res.message;
+      }
+    } catch (err) {
+      if (!silent) {
+        const meta = document.getElementById('balLastUpdated');
+        if (meta) meta.textContent = 'Offline — showing last saved balances' + (LAST_UPDATED ? ' (' + LAST_UPDATED + ')' : '');
+      }
+    } finally {
+      if (btn && !silent) { btn.disabled = false; btn.textContent = '↻ Sync'; }
+    }
+  }
+
+  function populateTowns() {
+    const sel = document.getElementById('balTownSelect');
+    if (!sel) return;
+    const prev = sel.value || 'ALL';
+    const counts = {};
+    RECORDS.forEach((r) => { if (r.town) counts[r.town] = (counts[r.town] || 0) + 1; });
+    const towns = Object.keys(counts).sort();
+    sel.innerHTML = `<option value="ALL">All Towns (${towns.length})</option>` +
+      towns.map((t) => `<option value="${esc(t)}" ${prev === t ? 'selected' : ''}>${esc(t)} (${counts[t]})</option>`).join('');
+  }
+
+  function renderList() {
+    const meta = document.getElementById('balLastUpdated');
+    if (meta) {
+      meta.textContent = RECORDS.length
+        ? `As on ${LAST_UPDATED || 'Latest Sync'} • ${RECORDS.length} parties cached offline`
+        : 'No balances synced yet — ask Office Admin to sync Credit_Feed.';
+    }
+    const q = ((document.getElementById('balSearchInput') || {}).value || '').trim().toLowerCase();
+    const town = ((document.getElementById('balTownSelect') || {}).value || 'ALL');
+    const summaryEl = document.getElementById('balContextSummary');
+    const container = document.getElementById('balListContainer');
+    if (!container) return;
+
+    const words = q.replace(/\b(what|is|the|balance|outstanding|of|for|in|parties|party|dues)\b/g, ' ').trim().split(/\s+/).filter(Boolean);
+    const filtered = RECORDS.filter((r) => {
+      if (town !== 'ALL' && r.town !== town) return false;
+      if (FLAG_FILTER !== 'ALL' && r.creditFlag !== FLAG_FILTER) return false;
+      if (words.length) {
+        const hay = (r.partyName + ' ' + r.town + ' ' + r.phone + ' ' + r.salesman).toLowerCase();
+        if (!words.every((w) => hay.includes(w))) return false;
+      }
+      return true;
+    }).sort((a, b) => b.totalBalance - a.totalBalance);
+
+    // Show town/search summary ONLY when a specific town or search query is active (preserves firm-total privacy)
+    if (summaryEl) {
+      if (town !== 'ALL' || words.length) {
+        const sumTot = filtered.reduce((s, r) => s + r.totalBalance, 0);
+        const sum45 = filtered.reduce((s, r) => s + r.overdue45, 0);
+        const holdCnt = filtered.filter((r) => r.creditFlag === 'HOLD').length;
+        summaryEl.style.display = 'block';
+        summaryEl.innerHTML = `${town !== 'ALL' ? '📍 ' + esc(town) : '🔍 Search Result'}: <b>${filtered.length} parties</b> • Total: <b>${fmtInr(sumTot)}</b> • &gt;45d: <b style="color:#b45309">${fmtInr(sum45)}</b>${holdCnt ? ` • <span style="color:#b91c1c">${holdCnt} HOLD</span>` : ''}`;
+      } else {
+        summaryEl.style.display = 'none';
+      }
+    }
+
+    if (!filtered.length) {
+      container.innerHTML = `<div class="bal-card" style="text-align:center;color:#64748b;padding:24px;">No matching party balances found.</div>`;
+      return;
+    }
+
+    container.innerHTML = filtered.slice(0, 120).map((r) => {
+      const cls = r.creditFlag === 'HOLD' ? 'bal-hold' : (r.creditFlag === 'WARN' ? 'bal-warn' : 'bal-ok');
+      const lbl = r.creditFlag === 'HOLD' ? '🔴 CREDIT HOLD' : (r.creditFlag === 'WARN' ? '🟠 WARN' : '🟢 SAFE');
+      const billsHtml = r.top3Bills
+        ? r.top3Bills.split(' | ').map((b) => `<div style="padding:2px 0;">• ${esc(b)}</div>`).join('')
+        : '<div>No individual bill breakdown available.</div>';
+      return `
+        <div class="bal-card" onclick="this.classList.toggle('expanded')" style="cursor:pointer;">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+            <div>
+              <div style="font-weight:800;font-size:14px;color:#0f172a;">${esc(r.partyName)}</div>
+              <div style="font-size:12px;color:#64748b;margin-top:2px;">📍 ${esc(r.town || '—')} • ${r.openBills} open bills • Oldest: <b>${r.maxDays}d</b></div>
+            </div>
+            <div style="text-align:right;">
+              <div style="font-size:15px;font-weight:900;color:#0f172a;">${fmtInr(r.totalBalance)}</div>
+              <span class="bal-pill ${cls}" style="margin-top:3px;">${lbl}</span>
+            </div>
+          </div>
+          <div style="display:flex;justify-content:space-between;margin-top:8px;font-size:12px;background:#f8fafc;padding:6px 8px;border-radius:7px;">
+            <span>&gt;45d: <b style="color:${r.overdue45 > 0 ? '#b45309' : '#64748b'}">${fmtInr(r.overdue45)}</b></span>
+            <span>&gt;90d: <b style="color:${r.overdue90 > 0 ? '#b91c1c' : '#64748b'}">${fmtInr(r.overdue90)}</b></span>
+            <span style="color:#1e40af;font-weight:700;">Tap for Bills ▾</span>
+          </div>
+          <div class="bal-bills" onclick="event.stopPropagation()">
+            <div style="font-weight:800;margin-bottom:4px;color:#0f172a;">Oldest Open Bills:</div>
+            ${billsHtml}
+            ${r.phone ? `<div style="margin-top:8px;"><a href="tel:${esc(r.phone)}" style="display:inline-block;background:#16a34a;color:#fff;padding:5px 10px;border-radius:6px;text-decoration:none;font-weight:700;font-size:12px;">📞 Call ${esc(r.phone)}</a></div>` : ''}
+          </div>
+        </div>
+      `;
+    }).join('') + (filtered.length > 120 ? `<div style="text-align:center;font-size:12px;color:#64748b;padding:8px;">Showing top 120 of ${filtered.length} parties — type in Search to narrow down.</div>` : '');
+  }
+
+  function findBestPartyMatch(typedName) {
+    const clean = String(typedName || '').trim().toLowerCase();
+    if (clean.length < 3 || !RECORDS.length) return null;
+    let exact = RECORDS.find((r) => r.partyName.toLowerCase() === clean || r.partyKey.toLowerCase() === clean);
+    if (exact) return exact;
+    const partial = RECORDS.filter((r) => r.partyName.toLowerCase().includes(clean) || clean.includes(r.partyName.toLowerCase()));
+    return partial.length === 1 ? partial[0] : (partial.length > 1 ? partial.sort((a,b) => b.totalBalance - a.totalBalance)[0] : null);
+  }
+
+  function updateOrderPartyBadge() {
+    const inp = document.getElementById('orderPartyName');
+    const badge = document.getElementById('orderPartyCreditBadge');
+    if (!inp || !badge) return;
+    const match = findBestPartyMatch(inp.value);
+    if (!match) { badge.style.display = 'none'; return; }
+    const isHold = match.creditFlag === 'HOLD';
+    const isWarn = match.creditFlag === 'WARN';
+    badge.style.display = 'block';
+    badge.style.background = isHold ? '#fef2f2' : (isWarn ? '#fffbeb' : '#f0fdf4');
+    badge.style.border = isHold ? '1.5px solid #ef4444' : (isWarn ? '1.5px solid #f59e0b' : '1px solid #86efac');
+    badge.style.color = isHold ? '#991b1b' : (isWarn ? '#92400e' : '#166534');
+    badge.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+        <span><b>${isHold ? '🔴 CREDIT HOLD' : (isWarn ? '🟠 OVERDUE WARN' : '🟢 SAFE')}</b> • Bal: <b>${fmtInr(match.totalBalance)}</b></span>
+        <span>&gt;45d: <b>${fmtInr(match.overdue45)}</b> • Max: <b>${match.maxDays}d</b></span>
+      </div>
+      ${isHold ? `<div style="font-size:11px;margin-top:2px;">⚠️ Critical &gt;90d due: <b>${fmtInr(match.overdue90)}</b> (Confirm payment with party / office)</div>` : ''}
+    `;
+  }
+
+  function wire() {
+    loadCache();
+    populateTowns();
+    renderList();
+
+    const srch = document.getElementById('balSearchInput');
+    if (srch) srch.addEventListener('input', renderList);
+    const tSel = document.getElementById('balTownSelect');
+    if (tSel) tSel.addEventListener('change', renderList);
+    const refBtn = document.getElementById('btnBalRefresh');
+    if (refBtn) refBtn.addEventListener('click', () => syncFromServer(false));
+    const pills = document.getElementById('balFlagPills');
+    if (pills) {
+      pills.addEventListener('click', (e) => {
+        const b = e.target.closest('.bal-fpill');
+        if (!b) return;
+        FLAG_FILTER = b.dataset.flag;
+        pills.querySelectorAll('.bal-fpill').forEach((x) => x.classList.toggle('active', x === b));
+        renderList();
+      });
+    }
+    const partyInp = document.getElementById('orderPartyName');
+    if (partyInp) {
+      partyInp.addEventListener('input', updateOrderPartyBadge);
+      partyInp.addEventListener('change', updateOrderPartyBadge);
+    }
+    // Silent background prefetch after login/boot
+    setTimeout(() => { if (navigator.onLine && window.AnilApi && AnilApi.getConfig().token) syncFromServer(true); }, 2500);
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire);
+  else wire();
+
+  return {
+    open: function () {
+      renderList();
+      if (!LOADED_ONCE || !RECORDS.length) { LOADED_ONCE = true; syncFromServer(false); }
+    },
+    refresh: () => syncFromServer(false)
+  };
+})();
+</script>
+
 </body>
 </html>
