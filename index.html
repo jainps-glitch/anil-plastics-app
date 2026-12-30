@@ -4718,10 +4718,28 @@ window.APBalancesModule = (function () {
   async function syncFromServer(silent) {
     if (CURRENT_ACCESS === 'none') return;
     const btn = document.getElementById('btnBalRefresh');
+    const meta = document.getElementById('balLastUpdated');
     if (btn && !silent) { btn.disabled = true; btn.textContent = '⏳…'; }
     try {
-      if (!window.AnilApi || !AnilApi.getConfig().token) return;
-      const res = await AnilApi.creditBalances({});
+      const cfg = window.AnilApi ? AnilApi.getConfig() : null;
+      if (!cfg || !cfg.token) {
+        if (!silent && meta) meta.textContent = '⚠️ Not signed in — please log in again.';
+        return;
+      }
+      let res;
+      if (typeof AnilApi.creditBalances === 'function') {
+        res = await AnilApi.creditBalances({});
+      } else {
+        // Fallback if an older api.js is still cached on the phone/APK
+        const r = await fetch(cfg.url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: 'creditBalances', token: cfg.token })
+        });
+        const txt = await r.text();
+        try { res = JSON.parse(txt); }
+        catch (pe) { throw new Error('Invalid server response: ' + txt.slice(0, 120)); }
+      }
       if (res && res.accessDenied) {
         clearSession();
         return;
@@ -4734,14 +4752,17 @@ window.APBalancesModule = (function () {
         populateTowns();
         renderList();
         updateOrderPartyBadge();
-      } else if (!silent && res && res.message) {
-        const meta = document.getElementById('balLastUpdated');
-        if (meta) meta.textContent = '⚠️ ' + res.message;
+      } else if (!silent && meta) {
+        meta.textContent = '⚠️ ' + ((res && res.message) || 'Server returned no balance data.');
       }
     } catch (err) {
-      if (!silent) {
-        const meta = document.getElementById('balLastUpdated');
-        if (meta) meta.textContent = 'Offline — showing last saved balances' + (LAST_UPDATED ? ' (' + LAST_UPDATED + ')' : '');
+      if (!silent && meta) {
+        if (!navigator.onLine) {
+          meta.textContent = 'Offline — showing last saved balances' + (LAST_UPDATED ? ' (' + LAST_UPDATED + ')' : '');
+        } else {
+          const msg = (err && err.message) ? err.message : String(err);
+          meta.textContent = '⚠️ Sync Error: ' + msg;
+        }
       }
     } finally {
       if (btn && !silent) { btn.disabled = false; btn.textContent = '↻ Sync'; }
